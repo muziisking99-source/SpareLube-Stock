@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import * as XLSX from "xlsx";
-import { useProducts, useAddProducts, useDeleteProduct } from "@/hooks/useStockData";
-import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Plus, Trash2 } from "lucide-react";
+import { useProducts, useAddProducts, useUpdateProduct, useDeleteProduct } from "@/hooks/useStockData";
+import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Plus, Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,8 +42,15 @@ interface ParsedRow {
 export default function Products() {
   const { data: products, isLoading } = useProducts();
   const addProducts = useAddProducts();
+  const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; item_code: string } | null>(null);
+  const [editTarget, setEditTarget] = useState<{
+    id: string;
+    item_code: string;
+    item_description: string | null;
+  } | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState("");
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -84,6 +91,21 @@ export default function Products() {
       setAddOpen(false);
     } catch (err: any) {
       toast.error(err.message || "Failed to add product");
+    }
+  };
+
+  const handleUpdateDescription = async () => {
+    if (!editTarget) return;
+    try {
+      await updateProduct.mutateAsync({
+        id: editTarget.id,
+        item_description: descriptionDraft.trim() || null,
+      });
+      toast.success(`Description updated for ${editTarget.item_code}`);
+      setEditTarget(null);
+      setDescriptionDraft("");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update product description");
     }
   };
 
@@ -269,6 +291,46 @@ export default function Products() {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={!!editTarget}
+        onOpenChange={(open) => {
+          if (!open && !updateProduct.isPending) {
+            setEditTarget(null);
+            setDescriptionDraft("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Product Description</DialogTitle>
+            <DialogDescription>
+              Update the description for <span className="font-mono font-medium">{editTarget?.item_code}</span>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="edit-product-description">Description</Label>
+            <Input
+              id="edit-product-description"
+              value={descriptionDraft}
+              onChange={(e) => setDescriptionDraft(e.target.value)}
+              placeholder="Product description"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditTarget(null)}
+              disabled={updateProduct.isPending}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleUpdateDescription} disabled={updateProduct.isPending}>
+              {updateProduct.isPending ? "Saving..." : "Save Description"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Upload preview */}
       {errors.length > 0 && (
         <div className="bg-destructive/5 border border-destructive/25 rounded-2xl p-4 mb-4">
@@ -366,7 +428,7 @@ export default function Products() {
                   <TableHead className="text-[11px] uppercase tracking-[0.18em]">
                     Created
                   </TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-[0.18em] text-right w-20">
+                  <TableHead className="text-[11px] uppercase tracking-[0.18em] text-right w-24">
                     Actions
                   </TableHead>
                 </TableRow>
@@ -381,15 +443,33 @@ export default function Products() {
                       {new Date(p.created_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setDeleteTarget({ id: p.id, item_code: p.item_code })}
-                        aria-label={`Delete ${p.item_code}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <div className="inline-flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-11 w-11 sm:h-8 sm:w-8"
+                          onClick={() => {
+                            setEditTarget({
+                              id: p.id,
+                              item_code: p.item_code,
+                              item_description: p.item_description,
+                            });
+                            setDescriptionDraft(p.item_description ?? "");
+                          }}
+                          aria-label={`Edit description for ${p.item_code}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-11 w-11 sm:h-8 sm:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => setDeleteTarget({ id: p.id, item_code: p.item_code })}
+                          aria-label={`Delete ${p.item_code}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
